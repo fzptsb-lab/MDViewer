@@ -7,6 +7,9 @@
     
     <!-- Marked.js for parsing Markdown -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- docx library for exporting Markdown to Word (.docx) -->
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
     
     <!-- GitHub Markdown CSS for pretty formatting -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown-light.min.css">
@@ -339,12 +342,26 @@
             background-color: #f6f8fa;
         }
 
-        /* Tab bar styling */
-        #tab-bar {
+        /* Top bar container holding tabs and export actions */
+        #top-bar {
             display: flex;
             align-items: flex-end;
+            justify-content: space-between;
             background-color: #f6f8fa;
             border-bottom: 1px solid #d0d7de;
+            min-height: 40px;
+            box-sizing: border-box;
+        }
+
+        #top-bar.hidden {
+            display: none;
+        }
+
+        /* Tab bar styling */
+        #tab-bar {
+            flex: 1;
+            display: flex;
+            align-items: flex-end;
             overflow-x: auto;
             overflow-y: hidden;
             white-space: nowrap;
@@ -355,8 +372,40 @@
             transition: padding-left 0.25s ease;
         }
 
-        #tab-bar:empty {
-            display: none;
+        /* Export action buttons pinned to right side of top bar */
+        #export-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            flex-shrink: 0;
+        }
+
+        .export-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #24292f;
+            background-color: #ffffff;
+            border: 1px solid #d0d7de;
+            border-radius: 6px;
+            cursor: pointer;
+            height: 28px;
+            box-sizing: border-box;
+            transition: background-color 0.15s, border-color 0.15s;
+        }
+
+        .export-btn:hover:not(:disabled) {
+            background-color: #eaeef2;
+            border-color: #afb8c1;
+        }
+
+        .export-btn:disabled {
+            opacity: 0.6;
+            cursor: wait;
         }
 
         body.sidebar-collapsed #tab-bar {
@@ -472,6 +521,59 @@
             margin-top: 35vh;
         }
 
+        /* Clean multi-page PDF print styling */
+        @media print {
+            @page {
+                margin: 15mm;
+            }
+            html, body {
+                display: block !important;
+                height: auto !important;
+                overflow: visible !important;
+                background-color: #ffffff !important;
+            }
+            #sidebar,
+            #top-bar,
+            #expand-sidebar-btn,
+            #placeholder-text {
+                display: none !important;
+            }
+            #main-area,
+            #main-content {
+                display: block !important;
+                height: auto !important;
+                overflow: visible !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                background-color: #ffffff !important;
+            }
+            .markdown-body {
+                display: block !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+            .markdown-body h1,
+            .markdown-body h2,
+            .markdown-body h3,
+            .markdown-body h4,
+            .markdown-body h5,
+            .markdown-body h6 {
+                break-after: avoid;
+                page-break-after: avoid;
+            }
+            .markdown-body pre,
+            .markdown-body blockquote,
+            .markdown-body table,
+            .markdown-body img {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -515,8 +617,18 @@
 
     <!-- Right area with Tab Bar and Document View -->
     <div id="main-area">
-        <!-- Top tab bar for open markdown files -->
-        <div id="tab-bar"></div>
+        <!-- Top bar with tabs and export actions -->
+        <div id="top-bar" class="hidden">
+            <div id="tab-bar"></div>
+            <div id="export-actions">
+                <button id="export-pdf-btn" class="export-btn" title="Save or print current document as PDF">
+                    <span>🖨️</span> Export PDF
+                </button>
+                <button id="export-docx-btn" class="export-btn" title="Download current document as Word (.docx)">
+                    <span>📝</span> Export DOCX
+                </button>
+            </div>
+        </div>
 
         <!-- Document preview scroll container -->
         <div id="main-content">
@@ -532,7 +644,10 @@
         const fileInput = document.getElementById('file-input');
         const folderInput = document.getElementById('folder-input');
         const treeContainer = document.getElementById('tree-container');
+        const topBar = document.getElementById('top-bar');
         const tabBar = document.getElementById('tab-bar');
+        const exportPdfBtn = document.getElementById('export-pdf-btn');
+        const exportDocxBtn = document.getElementById('export-docx-btn');
         const fileCountLabel = document.getElementById('file-count-label');
         const clearAllBtn = document.getElementById('clear-all-btn');
         const previewPane = document.getElementById('preview-pane');
@@ -544,6 +659,7 @@
         let uploadedFiles = []; // All File objects available in the sidebar
         let openTabs = [];      // Array of File objects currently open in tabs
         let activeFile = null;  // Currently active File object in tabs & viewer
+        let activeMarkdown = ''; // Raw markdown text of currently displayed file
         let collapsedFolders = new Set(); // Stores path strings of folders currently closed
 
         // Toggle sidebar collapse/expand
@@ -562,6 +678,7 @@
                 uploadedFiles = [];
                 openTabs = [];
                 activeFile = null;
+                activeMarkdown = '';
                 collapsedFolders.clear();
                 previewPane.style.display = 'none';
                 previewPane.innerHTML = '';
@@ -696,6 +813,7 @@
                 } else {
                     // No tabs open anymore
                     activeFile = null;
+                    activeMarkdown = '';
                     previewPane.style.display = 'none';
                     previewPane.innerHTML = '';
                     placeholderText.style.display = 'block';
@@ -709,6 +827,7 @@
         // Render the tab bar
         function renderTabs() {
             tabBar.innerHTML = '';
+            topBar.classList.toggle('hidden', openTabs.length === 0);
 
             openTabs.forEach(file => {
                 const isActive = (activeFile === file);
@@ -916,7 +1035,11 @@
             const reader = new FileReader();
             
             reader.onload = function(e) {
+                // Guard against fast tab switches resolving out of order
+                if (activeFile !== file) return;
+
                 const rawMarkdown = e.target.result;
+                activeMarkdown = rawMarkdown;
                 
                 // Parse markdown to HTML
                 const htmlContent = marked.parse(rawMarkdown);
@@ -938,6 +1061,526 @@
             // Read the file content as text
             reader.readAsText(file);
         }
+
+        // Helper: strip .md extension for exported filenames
+        function getBaseFilename(file) {
+            if (!file || !file.name) return 'document';
+            return file.name.replace(/\.md$/i, '') || 'document';
+        }
+
+        // Helper: read File as UTF-8 text via FileReader
+        function readFileAsText(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = (e) => reject(e);
+                reader.readAsText(file);
+            });
+        }
+
+        // Export current document to PDF via browser print dialog
+        function exportCurrentPdf() {
+            if (!activeFile) {
+                alert('Please open a markdown file first.');
+                return;
+            }
+
+            const previousTitle = document.title;
+            document.title = getBaseFilename(activeFile);
+
+            const restoreTitle = () => {
+                document.title = previousTitle;
+                window.removeEventListener('afterprint', restoreTitle);
+            };
+            window.addEventListener('afterprint', restoreTitle);
+
+            window.print();
+            setTimeout(restoreTitle, 1000);
+        }
+
+        // Decode common HTML entities found in markdown text nodes
+        function decodeHtmlEntities(str) {
+            if (!str) return '';
+            const named = {
+                '&amp;': '&',
+                '&lt;': '<',
+                '&gt;': '>',
+                '&quot;': '"',
+                '&#39;': "'",
+                '&apos;': "'",
+                '&nbsp;': ' '
+            };
+            return str
+                .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, m => named[m] || m)
+                .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
+                .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        }
+
+        // Strip HTML tags into clean plain text (skip HTML comments)
+        function stripHtmlToText(html) {
+            if (!html) return '';
+            return decodeHtmlEntities(
+                html
+                    .replace(/<!--[\s\S]*?-->/g, '')
+                    .replace(/<br\s*\/?>/gi, '\n')
+                    .replace(/<[^>]+>/g, '')
+            );
+        }
+
+        // Convert marked inline tokens into docx TextRun / ExternalHyperlink children
+        function tokensToDocxRuns(tokens, style = {}, docxLib) {
+            const runs = [];
+            if (!tokens || tokens.length === 0) return runs;
+
+            for (const token of tokens) {
+                switch (token.type) {
+                    case 'text': {
+                        if (Array.isArray(token.tokens) && token.tokens.length > 0) {
+                            runs.push(...tokensToDocxRuns(token.tokens, style, docxLib));
+                        } else {
+                            runs.push(new docxLib.TextRun({
+                                text: decodeHtmlEntities(token.text || token.raw || ''),
+                                ...style
+                            }));
+                        }
+                        break;
+                    }
+                    case 'escape': {
+                        runs.push(new docxLib.TextRun({
+                            text: token.text || '',
+                            ...style
+                        }));
+                        break;
+                    }
+                    case 'strong': {
+                        runs.push(...tokensToDocxRuns(token.tokens || [], { ...style, bold: true }, docxLib));
+                        break;
+                    }
+                    case 'em': {
+                        runs.push(...tokensToDocxRuns(token.tokens || [], { ...style, italics: true }, docxLib));
+                        break;
+                    }
+                    case 'del': {
+                        runs.push(...tokensToDocxRuns(token.tokens || [], { ...style, strike: true }, docxLib));
+                        break;
+                    }
+                    case 'codespan': {
+                        const baseSize = style.size || 22;
+                        runs.push(new docxLib.TextRun({
+                            text: decodeHtmlEntities(token.text || ''),
+                            font: 'Consolas',
+                            size: Math.max(18, baseSize - 2),
+                            shading: {
+                                type: docxLib.ShadingType.SOLID,
+                                fill: 'F0F2F5',
+                                color: 'auto'
+                            },
+                            bold: style.bold,
+                            italics: style.italics,
+                            strike: style.strike,
+                            color: style.color || '24292F'
+                        }));
+                        break;
+                    }
+                    case 'link': {
+                        const href = token.href || '';
+                        const linkStyle = {
+                            ...style,
+                            inLink: true,
+                            color: '0969DA',
+                            underline: { type: 'single' }
+                        };
+                        const innerRuns = tokensToDocxRuns(token.tokens || [], linkStyle, docxLib)
+                            .filter(r => r instanceof docxLib.TextRun);
+
+                        if (innerRuns.length === 0) {
+                            innerRuns.push(new docxLib.TextRun({
+                                text: decodeHtmlEntities(token.text || href),
+                                ...linkStyle
+                            }));
+                        }
+
+                        if (!style.inLink && /^(https?:|mailto:)/i.test(href)) {
+                            runs.push(new docxLib.ExternalHyperlink({
+                                children: innerRuns,
+                                link: href
+                            }));
+                        } else {
+                            runs.push(...innerRuns);
+                        }
+                        break;
+                    }
+                    case 'br': {
+                        runs.push(new docxLib.TextRun({ break: 1 }));
+                        break;
+                    }
+                    case 'image': {
+                        runs.push(new docxLib.TextRun({
+                            text: `[Image: ${decodeHtmlEntities(token.text || token.href || 'image')}]`,
+                            italics: true,
+                            color: '57606A'
+                        }));
+                        break;
+                    }
+                    case 'html': {
+                        const txt = stripHtmlToText(token.text || token.raw || '');
+                        if (txt) {
+                            runs.push(new docxLib.TextRun({ text: txt, ...style }));
+                        }
+                        break;
+                    }
+                    default: {
+                        const fallback = decodeHtmlEntities(token.text || token.raw || '');
+                        if (fallback) {
+                            runs.push(new docxLib.TextRun({ text: fallback, ...style }));
+                        }
+                    }
+                }
+            }
+            return runs;
+        }
+
+        // Convert marked block AST tokens into docx paragraphs & tables
+        function markdownTokensToDocxBlocks(tokens, docxLib, context = {}) {
+            const blocks = [];
+            if (!tokens || tokens.length === 0) return blocks;
+
+            const headingLevels = {
+                1: docxLib.HeadingLevel.HEADING_1,
+                2: docxLib.HeadingLevel.HEADING_2,
+                3: docxLib.HeadingLevel.HEADING_3,
+                4: docxLib.HeadingLevel.HEADING_4,
+                5: docxLib.HeadingLevel.HEADING_5,
+                6: docxLib.HeadingLevel.HEADING_6
+            };
+            const headingSizes = { 1: 40, 2: 32, 3: 26, 4: 23, 5: 21, 6: 20 };
+
+            const quoteProps = context.inBlockquote ? {
+                indent: { left: 420 },
+                border: {
+                    left: {
+                        style: docxLib.BorderStyle.SINGLE,
+                        size: 18,
+                        space: 10,
+                        color: 'D0D7DE'
+                    }
+                }
+            } : {};
+
+            const baseTextStyle = context.inBlockquote
+                ? { color: '57606A', size: 22 }
+                : { color: '24292F', size: 22 };
+
+            for (const token of tokens) {
+                switch (token.type) {
+                    case 'space':
+                        break;
+
+                    case 'heading': {
+                        const depth = Math.min(Math.max(token.depth || 1, 1), 6);
+                        const hSize = headingSizes[depth];
+                        const runs = tokensToDocxRuns(token.tokens || [], {
+                            size: hSize,
+                            bold: true,
+                            color: '24292F'
+                        }, docxLib);
+
+                        const borderBottom = depth <= 2 ? {
+                            bottom: {
+                                style: docxLib.BorderStyle.SINGLE,
+                                size: 4,
+                                space: 4,
+                                color: 'D0D7DE'
+                            }
+                        } : undefined;
+
+                        blocks.push(new docxLib.Paragraph({
+                            heading: headingLevels[depth],
+                            children: runs,
+                            spacing: { before: depth === 1 ? 160 : 240, after: 120 },
+                            border: borderBottom
+                        }));
+                        break;
+                    }
+
+                    case 'paragraph': {
+                        const runs = tokensToDocxRuns(token.tokens || [], baseTextStyle, docxLib);
+                        blocks.push(new docxLib.Paragraph({
+                            children: runs,
+                            spacing: { after: 160, line: 276 },
+                            ...quoteProps
+                        }));
+                        break;
+                    }
+
+                    case 'text': {
+                        const runs = tokensToDocxRuns(
+                            token.tokens || [token],
+                            baseTextStyle,
+                            docxLib
+                        );
+                        blocks.push(new docxLib.Paragraph({
+                            children: runs,
+                            spacing: { after: 140, line: 276 },
+                            ...quoteProps
+                        }));
+                        break;
+                    }
+
+                    case 'code': {
+                        const codeLines = (token.text || '').split('\n');
+                        const codeRuns = codeLines.map((line, idx) => new docxLib.TextRun({
+                            text: line,
+                            break: idx > 0 ? 1 : 0,
+                            font: 'Consolas',
+                            size: 19,
+                            color: '24292F'
+                        }));
+                        blocks.push(new docxLib.Paragraph({
+                            children: codeRuns,
+                            spacing: { before: 80, after: 180, line: 240 },
+                            indent: { left: 160, right: 160 },
+                            shading: {
+                                type: docxLib.ShadingType.SOLID,
+                                fill: 'F6F8FA',
+                                color: 'auto'
+                            },
+                            border: {
+                                top: { style: docxLib.BorderStyle.SINGLE, size: 4, space: 6, color: 'D0D7DE' },
+                                bottom: { style: docxLib.BorderStyle.SINGLE, size: 4, space: 6, color: 'D0D7DE' },
+                                left: { style: docxLib.BorderStyle.SINGLE, size: 4, space: 8, color: 'D0D7DE' },
+                                right: { style: docxLib.BorderStyle.SINGLE, size: 4, space: 8, color: 'D0D7DE' }
+                            }
+                        }));
+                        break;
+                    }
+
+                    case 'blockquote': {
+                        blocks.push(...markdownTokensToDocxBlocks(
+                            token.tokens || [],
+                            docxLib,
+                            { ...context, inBlockquote: true }
+                        ));
+                        break;
+                    }
+
+                    case 'list': {
+                        const depth = Math.min(context.listDepth || 0, 5);
+                        const instanceId = token.ordered ? context.nextOrderedInstance() : null;
+
+                        for (const item of (token.items || [])) {
+                            const listProps = token.ordered
+                                ? { numbering: { reference: 'ordered-list', level: depth, instance: instanceId } }
+                                : { bullet: { level: depth } };
+
+                            const itemTokens = item.tokens || [];
+                            let wrotePrimaryLine = false;
+
+                            for (let i = 0; i < itemTokens.length; i++) {
+                                const sub = itemTokens[i];
+                                if (sub.type === 'list') {
+                                    blocks.push(...markdownTokensToDocxBlocks([sub], docxLib, {
+                                        ...context,
+                                        listDepth: depth + 1
+                                    }));
+                                } else if (sub.type === 'text' || sub.type === 'paragraph') {
+                                    const runs = tokensToDocxRuns(sub.tokens || [sub], baseTextStyle, docxLib);
+                                    if (!wrotePrimaryLine) {
+                                        if (item.task) {
+                                            runs.unshift(new docxLib.TextRun({
+                                                text: item.checked ? '☑ ' : '☐ ',
+                                                color: item.checked ? '1A7F37' : '57606A',
+                                                size: 22
+                                            }));
+                                        }
+                                        blocks.push(new docxLib.Paragraph({
+                                            children: runs,
+                                            spacing: { after: 80, line: 276 },
+                                            ...(item.task ? { indent: { left: 720 * (depth + 1) - 360 } } : listProps)
+                                        }));
+                                        wrotePrimaryLine = true;
+                                    } else {
+                                        blocks.push(new docxLib.Paragraph({
+                                            children: runs,
+                                            spacing: { after: 80, line: 276 },
+                                            indent: { left: 720 * (depth + 1) }
+                                        }));
+                                    }
+                                } else {
+                                    blocks.push(...markdownTokensToDocxBlocks([sub], docxLib, {
+                                        ...context,
+                                        listDepth: depth + 1
+                                    }));
+                                }
+                            }
+                        }
+                        break;
+                    }
+
+                    case 'table': {
+                        const alignMap = {
+                            left: docxLib.AlignmentType.LEFT,
+                            center: docxLib.AlignmentType.CENTER,
+                            right: docxLib.AlignmentType.RIGHT
+                        };
+                        const cellBorder = { style: docxLib.BorderStyle.SINGLE, size: 4, color: 'D0D7DE' };
+                        const borders = {
+                            top: cellBorder,
+                            bottom: cellBorder,
+                            left: cellBorder,
+                            right: cellBorder,
+                            insideHorizontal: cellBorder,
+                            insideVertical: cellBorder
+                        };
+
+                        const makeCell = (cell, isHeader) => new docxLib.TableCell({
+                            shading: isHeader ? {
+                                type: docxLib.ShadingType.SOLID,
+                                fill: 'F6F8FA',
+                                color: 'auto'
+                            } : undefined,
+                            margins: { top: 100, bottom: 100, left: 140, right: 140 },
+                            children: [new docxLib.Paragraph({
+                                alignment: alignMap[cell.align] || docxLib.AlignmentType.LEFT,
+                                children: tokensToDocxRuns(cell.tokens || [], {
+                                    bold: isHeader,
+                                    color: '24292F',
+                                    size: 21
+                                }, docxLib)
+                            })]
+                        });
+
+                        const rows = [];
+                        if (token.header && token.header.length > 0) {
+                            rows.push(new docxLib.TableRow({
+                                tableHeader: true,
+                                children: token.header.map(cell => makeCell(cell, true))
+                            }));
+                        }
+                        for (const row of (token.rows || [])) {
+                            rows.push(new docxLib.TableRow({
+                                children: row.map(cell => makeCell(cell, false))
+                            }));
+                        }
+
+                        if (rows.length > 0) {
+                            blocks.push(new docxLib.Table({
+                                width: { size: 100, type: docxLib.WidthType.PERCENTAGE },
+                                borders,
+                                rows
+                            }));
+                            blocks.push(new docxLib.Paragraph({ text: '', spacing: { after: 120 } }));
+                        }
+                        break;
+                    }
+
+                    case 'hr': {
+                        blocks.push(new docxLib.Paragraph({
+                            text: '',
+                            spacing: { before: 120, after: 160 },
+                            border: {
+                                bottom: {
+                                    style: docxLib.BorderStyle.SINGLE,
+                                    size: 6,
+                                    space: 4,
+                                    color: 'D0D7DE'
+                                }
+                            }
+                        }));
+                        break;
+                    }
+
+                    case 'html': {
+                        const txt = stripHtmlToText(token.text || token.raw || '').trim();
+                        if (txt) {
+                            blocks.push(new docxLib.Paragraph({
+                                children: [new docxLib.TextRun({ text: txt, ...baseTextStyle })],
+                                spacing: { after: 140, line: 276 }
+                            }));
+                        }
+                        break;
+                    }
+
+                    default:
+                        break;
+                }
+            }
+
+            return blocks;
+        }
+
+        // Export current document to Word (.docx)
+        async function exportCurrentDocx() {
+            if (!activeFile) {
+                alert('Please open a markdown file first.');
+                return;
+            }
+            if (!window.docx) {
+                alert('DOCX export requires the docx library from CDN. Please check your internet connection and reload the page.');
+                return;
+            }
+
+            exportDocxBtn.disabled = true;
+            const originalLabel = exportDocxBtn.innerHTML;
+            exportDocxBtn.textContent = 'Exporting...';
+
+            try {
+                const rawMarkdown = activeMarkdown || await readFileAsText(activeFile);
+                const tokens = marked.lexer(rawMarkdown);
+
+                let orderedCounter = 1;
+                const children = markdownTokensToDocxBlocks(tokens, window.docx, {
+                    listDepth: 0,
+                    nextOrderedInstance: () => orderedCounter++
+                });
+
+                const doc = new window.docx.Document({
+                    numbering: {
+                        config: [{
+                            reference: 'ordered-list',
+                            levels: [0, 1, 2, 3, 4, 5].map(lvl => ({
+                                level: lvl,
+                                format: window.docx.LevelFormat.DECIMAL,
+                                text: '%' + (lvl + 1) + '.',
+                                alignment: window.docx.AlignmentType.LEFT,
+                                style: {
+                                    paragraph: {
+                                        indent: { left: 720 * (lvl + 1), hanging: 360 }
+                                    }
+                                }
+                            }))
+                        }]
+                    },
+                    sections: [{
+                        properties: {
+                            page: {
+                                margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 }
+                            }
+                        },
+                        children: children.length > 0 ? children : [new window.docx.Paragraph({ text: '' })]
+                    }]
+                });
+
+                const blob = await window.docx.Packer.toBlob(doc);
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${getBaseFilename(activeFile)}.docx`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (err) {
+                console.error('Error exporting DOCX:', err);
+                alert('Failed to export DOCX: ' + (err && err.message ? err.message : 'Unknown error'));
+            } finally {
+                exportDocxBtn.disabled = false;
+                exportDocxBtn.innerHTML = originalLabel;
+            }
+        }
+
+        exportPdfBtn.addEventListener('click', exportCurrentPdf);
+        exportDocxBtn.addEventListener('click', exportCurrentDocx);
 
         // Initial render
         renderFileList();

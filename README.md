@@ -11,6 +11,7 @@ A lightweight, zero-installation, single-file Markdown viewer that runs directly
 - **Multi-File & Folder Selection**: Load multiple individual `.md` files or upload entire folder structures at once using the toolbar buttons.
 - **Hierarchical Folder Tree**: Automatically preserves directory hierarchies with collapsible `(+)` / `(-)` folders, item counts, and dark bullet indicators.
 - **GitHub Markdown Styling**: Styled with `github-markdown-light.min.css` and powered by `marked.js` for authentic GitHub typography, tables, task lists, code blocks, and blockquotes.
+- **Export to PDF & DOCX**: Convert the currently open Markdown file directly into a print-ready **PDF** (via clean `@media print` styling) or download a native **Word (`.docx`)** document directly from the top bar.
 - **Full-Screen Focus Mode**: Smooth collapsible sidebar (`«` / `☰ Menu`) to maximize reading area on any display.
 - **Document Scroll Reset**: Automatically resets reading scroll position to the top whenever switching documents.
 - **Clean Document Management**: Individual remove buttons (`✕`) for files/folders and a one-click **Clear All** action.
@@ -47,11 +48,12 @@ To honor this security sandbox and prevent browser permission conflicts:
 - No background daemons, local HTTP ports (like `8080`), or native batch scripts are required.
 
 ### 3. External Dependencies & Offline Usage
-`MDViewer` references two widely trusted, standard public CDNs for styling and rendering:
+`MDViewer` references three widely trusted public CDNs for styling, parsing, and Word export:
 - `marked.min.js` (via jsDelivr CDN)
+- `docx@8.5.0` UMD bundle (via jsDelivr CDN, used only for `.docx` export)
 - `github-markdown-light.min.css` (via Cloudflare CDNJS)
 
-If you require 100% offline or air-gapped usage, you can simply download both assets and inline them directly into the `<head>` of `MDViewer.html`.
+PDF export uses your browser's native print engine (`window.print()`) and requires no extra export library. If you require 100% offline or air-gapped usage, you can download these assets and inline them directly into the `<head>` of `MDViewer.html`.
 
 ---
 
