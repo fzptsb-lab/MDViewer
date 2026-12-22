@@ -1171,9 +1171,8 @@
                             font: 'Consolas',
                             size: Math.max(18, baseSize - 2),
                             shading: {
-                                type: docxLib.ShadingType.SOLID,
-                                fill: 'F0F2F5',
-                                color: 'auto'
+                                type: docxLib.ShadingType.CLEAR,
+                                fill: 'F0F2F5'
                             },
                             bold: style.bold,
                             italics: style.italics,
@@ -1341,9 +1340,8 @@
                             spacing: { before: 80, after: 180, line: 240 },
                             indent: { left: 160, right: 160 },
                             shading: {
-                                type: docxLib.ShadingType.SOLID,
-                                fill: 'F6F8FA',
-                                color: 'auto'
+                                type: docxLib.ShadingType.CLEAR,
+                                fill: 'F6F8FA'
                             },
                             border: {
                                 top: { style: docxLib.BorderStyle.SINGLE, size: 4, space: 6, color: 'D0D7DE' },
@@ -1435,9 +1433,8 @@
 
                         const makeCell = (cell, isHeader) => new docxLib.TableCell({
                             shading: isHeader ? {
-                                type: docxLib.ShadingType.SOLID,
-                                fill: 'F6F8FA',
-                                color: 'auto'
+                                type: docxLib.ShadingType.CLEAR,
+                                fill: 'F6F8FA'
                             } : undefined,
                             margins: { top: 100, bottom: 100, left: 140, right: 140 },
                             children: [new docxLib.Paragraph({
