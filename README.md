@@ -1,4 +1,4 @@
-# MDViewer
+# MDViewer `v1.2.0`
 
 A lightweight, zero-installation, single-file Markdown viewer that runs directly in any modern web browser. Browse individual markdown documents or entire folder trees with multi-tab browsing and clean GitHub typography.
 
@@ -54,6 +54,18 @@ To honor this security sandbox and prevent browser permission conflicts:
 - `github-markdown-light.min.css` (via Cloudflare CDNJS)
 
 PDF export uses your browser's native print engine (`window.print()`) and requires no extra export library. If you require 100% offline or air-gapped usage, you can download these assets and inline them directly into the `<head>` of `MDViewer.html`.
+
+---
+
+## 📌 Version History
+
+- **v1.2.0**
+  - Added visible version badge (`v1.2.0`) in the sidebar header for easier tracking.
+  - Fixed Word (`.docx`) export shading (`ShadingType.CLEAR`) so inline code, code blocks, and table headers render with light gray backgrounds instead of solid black.
+- **v1.1.0**
+  - Added **Export PDF** (native `@media print` multi-page formatting) and **Export DOCX** (`docx@8.5.0`) buttons in the top bar.
+- **v1.0.0**
+  - Initial portable release with multi-file and folder selection, collapsible folder hierarchy tree, multi-tab browsing, full-screen toggle, and GitHub light styling.
 
 ---
 
